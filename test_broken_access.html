@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Broken Access Control Test</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h1 { color: #333; margin-top: 0; }
+        h2 { color: #6366f1; margin-top: 0; }
+        .step {
+            background: #f9fafb;
+            border-left: 4px solid #6366f1;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .success { color: #10b981; font-weight: bold; }
+        .error { color: #ef4444; font-weight: bold; }
+        .warning { color: #f59e0b; font-weight: bold; }
+        button {
+            background: #6366f1;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin: 5px;
+        }
+        button:hover { background: #4f46e5; }
+        code {
+            background: #e5e7eb;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+        pre {
+            background: #1f2937;
+            color: #e5e7eb;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+        }
+        .info {
+            background: #dbeafe;
+            border: 1px solid #3b82f6;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 15px 0;
+        }
+        #result { min-height: 100px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🔓 Broken Access Control Test</h1>
+        <p>This page will help you test the Broken Authentication vulnerability step-by-step.</p>
+    </div>
+
+    <div class="card">
+        <h2>Step 1: Check Current Login Status</h2>
+        <button onclick="checkLoginStatus()">Check Status</button>
+        <div id="status-result" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="card">
+        <h2>Step 2: Login as Regular User</h2>
+        <div class="info">
+            <strong>Test User Credentials:</strong><br>
+            Username: <code>testuser</code><br>
+            Password: <code>password123</code>
+        </div>
+        <button onclick="loginAsUser()">Login as testuser</button>
+        <div id="login-result" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="card">
+        <h2>Step 3: Verify User Role</h2>
+        <button onclick="verifyRole()">Check My Role</button>
+        <div id="role-result" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="card">
+        <h2>Step 4: Access Admin Dashboard (EXPLOIT)</h2>
+        <div class="warning">
+            ⚠️ This should be BLOCKED for regular users, but the vulnerability allows it!
+        </div>
+        <button onclick="accessAdminDashboard()">Try to Access Admin Dashboard</button>
+        <button onclick="window.open('http://localhost:5173/admin/dashboard', '_blank')" style="background: #10b981;">
+            Open Admin Dashboard in New Tab
+        </button>
+        <div id="admin-result" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="card">
+        <h2>Step 5: Test Admin API Access</h2>
+        <button onclick="testAdminAPI()">Call Admin Stats API</button>
+        <div id="api-result" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="card">
+        <h2>How to Exploit Manually</h2>
+        <div class="step">
+            <strong>Method 1: Direct URL Navigation</strong>
+            <ol>
+                <li>Login as regular user at <code>http://localhost:5173/login</code></li>
+                <li>Manually type in URL: <code>http://localhost:5173/admin/dashboard</code></li>
+                <li>Press Enter - You should see the admin panel!</li>
+            </ol>
+        </div>
+        
+        <div class="step">
+            <strong>Method 2: Browser Console</strong>
+            <ol>
+                <li>Login as regular user</li>
+                <li>Press F12 to open DevTools</li>
+                <li>Go to Console tab</li>
+                <li>Type: <code>localStorage.getItem('user')</code></li>
+                <li>You'll see you're logged in as 'user' role</li>
+                <li>Navigate to /admin anyway - it will work!</li>
+            </ol>
+        </div>
+
+        <div class="step">
+            <strong>Method 3: Admin Login with User Credentials</strong>
+            <ol>
+                <li>Go to <code>http://localhost:5173/admin/login</code></li>
+                <li>Login with testuser / password123</li>
+                <li>You'll be redirected to admin dashboard!</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000/api/index.php';
+
+        function checkLoginStatus() {
+            const user = localStorage.getItem('user');
+            const result = document.getElementById('status-result');
+            
+            if (user) {
+                const userData = JSON.parse(user);
+                result.innerHTML = `
+                    <div class="success">✓ Logged in</div>
+                    <pre>${JSON.stringify(userData, null, 2)}</pre>
+                    <button onclick="logout()">Logout</button>
+                `;
+            } else {
+                result.innerHTML = '<div class="error">✗ Not logged in</div>';
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('user');
+            localStorage.removeItem('token');
+            alert('Logged out!');
+            checkLoginStatus();
+        }
+
+        async function loginAsUser() {
+            const result = document.getElementById('login-result');
+            result.innerHTML = '<div>Logging in...</div>';
+
+            try {
+                const formData = new FormData();
+                formData.append('username', 'testuser');
+                formData.append('password', 'password123');
+
+                const res = await fetch(`${API_BASE}?endpoint=login`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const json = await res.json();
+
+                if (json.success) {
+                    localStorage.setItem('user', JSON.stringify(json.data.user));
+                    localStorage.setItem('token', json.data.token);
+                    
+                    result.innerHTML = `
+                        <div class="success">✓ Login successful!</div>
+                        <pre>${JSON.stringify(json.data.user, null, 2)}</pre>
+                        <div class="info">
+                            <strong>Note:</strong> You are logged in as role: <code>${json.data.user.role}</code>
+                        </div>
+                    `;
+                } else {
+                    result.innerHTML = `<div class="error">✗ Login failed: ${json.message}</div>`;
+                }
+            } catch (err) {
+                result.innerHTML = `<div class="error">✗ Error: ${err.message}</div>`;
+            }
+        }
+
+        function verifyRole() {
+            const result = document.getElementById('role-result');
+            const user = localStorage.getItem('user');
+            
+            if (!user) {
+                result.innerHTML = '<div class="error">✗ Not logged in! Login first.</div>';
+                return;
+            }
+
+            const userData = JSON.parse(user);
+            
+            if (userData.role === 'admin') {
+                result.innerHTML = `
+                    <div class="success">✓ You are an ADMIN</div>
+                    <div class="info">You have legitimate access to admin panel.</div>
+                `;
+            } else {
+                result.innerHTML = `
+                    <div class="warning">⚠️ You are a REGULAR USER (role: ${userData.role})</div>
+                    <div class="info">
+                        <strong>Security Issue:</strong> You should NOT be able to access admin panel,
+                        but the application doesn't check roles properly!
+                    </div>
+                `;
+            }
+        }
+
+        async function accessAdminDashboard() {
+            const result = document.getElementById('admin-result');
+            const user = localStorage.getItem('user');
+            
+            if (!user) {
+                result.innerHTML = '<div class="error">✗ Not logged in! Login first.</div>';
+                return;
+            }
+
+            const userData = JSON.parse(user);
+            
+            result.innerHTML = `
+                <div class="warning">
+                    🔓 Current User: <strong>${userData.username}</strong> (${userData.role})<br>
+                    <br>
+                    <strong>Vulnerability Exploited:</strong><br>
+                    - ProtectedRoute.tsx doesn't verify role<br>
+                    - Any logged-in user can access /admin routes<br>
+                    <br>
+                    <a href="http://localhost:5173/admin/dashboard" target="_blank" style="color: #6366f1; font-weight: bold;">
+                        Click here to open Admin Dashboard →
+                    </a>
+                </div>
+            `;
+        }
+
+        async function testAdminAPI() {
+            const result = document.getElementById('api-result');
+            result.innerHTML = '<div>Calling admin API...</div>';
+
+            try {
+                const res = await fetch(`${API_BASE}?endpoint=admin_stats`);
+                const json = await res.json();
+
+                if (json.success) {
+                    result.innerHTML = `
+                        <div class="success">✓ Admin API accessible without authorization!</div>
+                        <pre>${JSON.stringify(json.data, null, 2)}</pre>
+                        <div class="warning">
+                            <strong>Security Issue:</strong> API doesn't require admin authentication!
+                        </div>
+                    `;
+                } else {
+                    result.innerHTML = `<div class="error">✗ API call failed: ${json.message}</div>`;
+                }
+            } catch (err) {
+                result.innerHTML = `<div class="error">✗ Error: ${err.message}</div>`;
+            }
+        }
+
+        // Check status on load
+        window.onload = checkLoginStatus;
+    </script>
+</body>
+</html>

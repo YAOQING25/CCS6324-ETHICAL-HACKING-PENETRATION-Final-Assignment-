@@ -1,0 +1,5 @@
+wifi_secrets.txt
+.env
+node_modules/
+vendor/
+.DS_Store
